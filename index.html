@@ -1,0 +1,409 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>CIBAO — Inventario</title>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@300;400;500;600&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet"/>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+:root {
+  --gold: #B8963E;
+  --gold-light: #D4AF6A;
+  --gold-pale: #F5EDD8;
+  --dark: #0E0E0E;
+  --dark2: #1A1A1A;
+  --dark3: #252525;
+  --dark4: #2E2E2E;
+  --text: #F0EDE6;
+  --text-muted: #9A9188;
+  --text-dim: #5C574F;
+  --jade: #2A6B4A;
+  --jade-light: #3D9966;
+  --jade-pale: #1A3D2B;
+  --onix: #3A3070;
+  --onix-light: #5A4EAA;
+  --onix-pale: #1E1A40;
+  --libre: #2A6B4A;
+  --libre-bg: #1A3D2B;
+  --libre-text: #6DCEA0;
+  --apartado: #8B6914;
+  --apartado-bg: #3D2E08;
+  --apartado-text: #E4B84A;
+  --vendido: #7A2020;
+  --vendido-bg: #3D1010;
+  --vendido-text: #E47070;
+  --border: rgba(184,150,62,0.15);
+  --border-hover: rgba(184,150,62,0.35);
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;background:var(--dark);color:var(--text);font-family:'DM Sans',sans-serif;font-size:14px}
+
+/* LOADER */
+#loader{position:fixed;inset:0;background:var(--dark);display:flex;flex-direction:column;align-items:center;justify-content:center;z-index:1000;transition:opacity .6s}
+#loader.hide{opacity:0;pointer-events:none}
+.loader-logo{font-family:'Cormorant Garamond',serif;font-size:48px;font-weight:300;letter-spacing:12px;color:var(--gold);margin-bottom:8px}
+.loader-sub{font-size:11px;letter-spacing:4px;color:var(--text-dim);text-transform:uppercase}
+.loader-bar{width:120px;height:1px;background:var(--dark3);margin-top:32px;overflow:hidden}
+.loader-bar-fill{height:100%;background:var(--gold);animation:loadbar 1.5s ease-in-out infinite}
+@keyframes loadbar{0%{width:0;margin-left:0}50%{width:100%;margin-left:0}100%{width:0;margin-left:100%}}
+
+/* LAYOUT */
+.app{display:flex;flex-direction:column;height:100vh;overflow:hidden}
+
+/* TOPBAR */
+.topbar{padding:16px 32px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;background:var(--dark);flex-shrink:0}
+.logo-area{display:flex;align-items:baseline;gap:16px}
+.logo{font-family:'Cormorant Garamond',serif;font-size:28px;font-weight:400;letter-spacing:6px;color:var(--gold)}
+.logo-sep{width:1px;height:20px;background:var(--border);margin:0 4px;align-self:center}
+.logo-sub{font-size:11px;letter-spacing:3px;color:var(--text-dim);text-transform:uppercase}
+.topbar-right{display:flex;align-items:center;gap:20px}
+.stats-row{display:flex;gap:12px}
+.stat-pill{display:flex;align-items:center;gap:6px;padding:5px 12px;border-radius:20px;border:1px solid var(--border);font-size:12px;color:var(--text-muted)}
+.stat-pill .dot{width:6px;height:6px;border-radius:50%}
+.dot-libre{background:var(--libre-text)}
+.dot-apartado{background:var(--apartado-text)}
+.dot-vendido{background:var(--vendido-text)}
+.stat-pill strong{color:var(--text);font-weight:500}
+.sync-badge{font-size:11px;color:var(--text-dim);display:flex;align-items:center;gap:5px}
+.sync-dot{width:5px;height:5px;border-radius:50%;background:#2A6B4A;transition:background .3s}
+.sync-dot.syncing{background:var(--gold);animation:blink 1s infinite}
+@keyframes blink{0%,100%{opacity:1}50%{opacity:.3}}
+
+/* TOOLBAR */
+.toolbar{padding:12px 32px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:12px;flex-shrink:0;background:var(--dark2)}
+.search-wrap{position:relative;flex:1;max-width:280px}
+.search-wrap input{width:100%;background:var(--dark3);border:1px solid var(--border);border-radius:6px;padding:7px 12px 7px 34px;color:var(--text);font-family:'DM Sans',sans-serif;font-size:13px;outline:none;transition:border .2s}
+.search-wrap input:focus{border-color:var(--border-hover)}
+.search-icon{position:absolute;left:10px;top:50%;transform:translateY(-50%);color:var(--text-dim);font-size:14px}
+.filter-group{display:flex;gap:4px}
+.fbtn{padding:5px 14px;border-radius:20px;border:1px solid var(--border);background:transparent;color:var(--text-muted);font-family:'DM Sans',sans-serif;font-size:12px;cursor:pointer;transition:all .15s;letter-spacing:.5px}
+.fbtn:hover{border-color:var(--border-hover);color:var(--text)}
+.fbtn.active{background:var(--dark4);border-color:var(--gold);color:var(--gold)}
+.spacer{flex:1}
+.view-group{display:flex;gap:4px}
+.vbtn{padding:5px 14px;border-radius:6px;border:1px solid var(--border);background:transparent;color:var(--text-muted);font-family:'DM Sans',sans-serif;font-size:12px;cursor:pointer;transition:all .15s}
+.vbtn:hover{color:var(--text)}
+.vbtn.active{background:var(--dark3);border-color:var(--border-hover);color:var(--text)}
+
+/* TOWERS GRID */
+.towers-wrap{flex:1;overflow:hidden;display:grid;grid-template-columns:1fr 1fr}
+.towers-wrap.single{grid-template-columns:1fr}
+.tower-col{display:flex;flex-direction:column;overflow:hidden;border-right:1px solid var(--border)}
+.tower-col:last-child{border-right:none}
+
+.tower-head{padding:14px 20px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:10px;flex-shrink:0}
+.tower-accent{width:8px;height:8px;border-radius:50%}
+.accent-jade{background:var(--jade-light)}
+.accent-onix{background:var(--onix-light)}
+.tower-name{font-family:'Cormorant Garamond',serif;font-size:18px;font-weight:400;letter-spacing:3px;color:var(--text)}
+.tower-meta{font-size:11px;color:var(--text-dim);margin-left:auto;letter-spacing:.5px}
+.tower-size-badge{font-size:10px;padding:3px 8px;border-radius:10px;border:1px solid var(--border);color:var(--gold);letter-spacing:.5px}
+
+.col-head{display:grid;padding:6px 20px;border-bottom:1px solid var(--border);background:var(--dark2);flex-shrink:0}
+.col-head-2{grid-template-columns:1fr 1fr}
+.col-h{font-size:10px;letter-spacing:1.5px;color:var(--text-dim);text-transform:uppercase;padding:2px 0}
+.col-h:last-child{padding-left:16px;border-left:1px solid var(--border)}
+
+.units-scroll{overflow-y:auto;flex:1}
+.units-scroll::-webkit-scrollbar{width:4px}
+.units-scroll::-webkit-scrollbar-track{background:transparent}
+.units-scroll::-webkit-scrollbar-thumb{background:var(--dark4);border-radius:2px}
+
+.floor-row{display:grid;border-bottom:1px solid var(--border);transition:background .1s}
+.floor-row:last-child{border-bottom:none}
+.floor-row-2{grid-template-columns:1fr 1fr}
+.floor-row-1{grid-template-columns:1fr}
+
+.unit-cell{padding:10px 20px;cursor:pointer;transition:background .15s;border-right:1px solid var(--border)}
+.unit-cell:last-child{border-right:none}
+.unit-cell:hover{background:var(--dark3)}
+.unit-num{font-family:'Cormorant Garamond',serif;font-size:16px;font-weight:400;letter-spacing:2px;color:var(--text);line-height:1}
+.unit-info{font-size:10px;color:var(--text-dim);margin-top:3px;letter-spacing:.3px}
+.unit-buyer{font-size:11px;color:var(--text-muted);margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.status-tag{display:inline-block;font-size:9px;padding:2px 8px;border-radius:10px;margin-top:5px;letter-spacing:1px;text-transform:uppercase;font-weight:500}
+.tag-libre{background:var(--libre-bg);color:var(--libre-text)}
+.tag-apartado{background:var(--apartado-bg);color:var(--apartado-text)}
+.tag-vendido{background:var(--vendido-bg);color:var(--vendido-text)}
+
+.no-results{padding:48px 20px;text-align:center;color:var(--text-dim);font-size:13px;letter-spacing:.5px}
+
+/* MODAL */
+.modal-overlay{display:none;position:fixed;inset:0;background:rgba(0,0,0,.7);z-index:200;align-items:center;justify-content:center;backdrop-filter:blur(4px)}
+.modal-overlay.open{display:flex}
+.modal-box{background:var(--dark2);border:1px solid var(--border-hover);border-radius:12px;padding:32px;width:360px;max-width:90vw;animation:modalIn .2s ease}
+@keyframes modalIn{from{opacity:0;transform:scale(.96)}to{opacity:1;transform:scale(1)}}
+.modal-tower{font-size:10px;letter-spacing:3px;text-transform:uppercase;color:var(--text-dim);margin-bottom:4px}
+.modal-code{font-family:'Cormorant Garamond',serif;font-size:32px;font-weight:300;letter-spacing:6px;color:var(--gold);line-height:1}
+.modal-size{font-size:12px;color:var(--text-dim);margin-top:4px;letter-spacing:.5px}
+.modal-divider{height:1px;background:var(--border);margin:20px 0}
+.modal-label{font-size:11px;letter-spacing:1.5px;text-transform:uppercase;color:var(--text-dim);margin-bottom:8px;display:block}
+.modal-select{width:100%;background:var(--dark3);border:1px solid var(--border);border-radius:6px;padding:10px 14px;color:var(--text);font-family:'DM Sans',sans-serif;font-size:14px;outline:none;cursor:pointer;appearance:none;transition:border .2s;margin-bottom:16px}
+.modal-select:focus{border-color:var(--border-hover)}
+.modal-input{width:100%;background:var(--dark3);border:1px solid var(--border);border-radius:6px;padding:10px 14px;color:var(--text);font-family:'DM Sans',sans-serif;font-size:14px;outline:none;transition:border .2s}
+.modal-input:focus{border-color:var(--border-hover)}
+.modal-input::placeholder{color:var(--text-dim)}
+.modal-actions{display:flex;gap:10px;margin-top:24px;justify-content:flex-end}
+.btn-cancel{padding:9px 20px;border-radius:6px;border:1px solid var(--border);background:transparent;color:var(--text-muted);font-family:'DM Sans',sans-serif;font-size:13px;cursor:pointer;transition:all .15s}
+.btn-cancel:hover{border-color:var(--border-hover);color:var(--text)}
+.btn-save{padding:9px 24px;border-radius:6px;border:1px solid var(--gold);background:var(--gold);color:var(--dark);font-family:'DM Sans',sans-serif;font-size:13px;font-weight:500;cursor:pointer;transition:all .15s;letter-spacing:.3px}
+.btn-save:hover{background:var(--gold-light)}
+
+/* RESPONSIVE */
+@media(max-width:640px){
+  .topbar{padding:12px 16px}
+  .logo{font-size:20px;letter-spacing:4px}
+  .stats-row{display:none}
+  .toolbar{padding:10px 16px;flex-wrap:wrap}
+  .towers-wrap{grid-template-columns:1fr!important}
+  .tower-col:first-child{border-right:none;border-bottom:1px solid var(--border)}
+}
+</style>
+</head>
+<body>
+
+<div id="loader">
+  <div class="loader-logo">CIBAO</div>
+  <div class="loader-sub">Sensory Living</div>
+  <div class="loader-bar"><div class="loader-bar-fill"></div></div>
+</div>
+
+<div class="app">
+  <div class="topbar">
+    <div class="logo-area">
+      <div class="logo">CIBAO</div>
+      <div class="logo-sep"></div>
+      <div class="logo-sub">Inventario · Manigua</div>
+    </div>
+    <div class="topbar-right">
+      <div class="stats-row">
+        <div class="stat-pill"><span class="dot dot-libre"></span><strong id="cnt-libre">—</strong> libres</div>
+        <div class="stat-pill"><span class="dot dot-apartado"></span><strong id="cnt-apartado">—</strong> apartados</div>
+        <div class="stat-pill"><span class="dot dot-vendido"></span><strong id="cnt-vendido">—</strong> vendidos</div>
+      </div>
+      <div class="sync-badge"><div class="sync-dot" id="sync-dot"></div><span id="sync-label">Cargando</span></div>
+    </div>
+  </div>
+
+  <div class="toolbar">
+    <div class="search-wrap">
+      <span class="search-icon">⌕</span>
+      <input type="text" id="search" placeholder="Buscar depto o comprador..."/>
+    </div>
+    <div class="filter-group">
+      <button class="fbtn active" data-f="all">Todos</button>
+      <button class="fbtn" data-f="libre">Libres</button>
+      <button class="fbtn" data-f="apartado">Apartados</button>
+      <button class="fbtn" data-f="vendido">Vendidos</button>
+    </div>
+    <div class="spacer"></div>
+    <div class="view-group">
+      <button class="vbtn active" id="btn-ambas">Ambas</button>
+      <button class="vbtn" id="btn-jade">Jade</button>
+      <button class="vbtn" id="btn-onix">Onix</button>
+    </div>
+  </div>
+
+  <div class="towers-wrap" id="towers-wrap">
+    <!-- rendered by JS -->
+  </div>
+</div>
+
+<div class="modal-overlay" id="modal">
+  <div class="modal-box">
+    <div class="modal-tower" id="m-tower"></div>
+    <div class="modal-code" id="m-code"></div>
+    <div class="modal-size" id="m-size"></div>
+    <div class="modal-divider"></div>
+    <label class="modal-label">Estado</label>
+    <select class="modal-select" id="m-status">
+      <option value="libre">Libre</option>
+      <option value="apartado">Apartado</option>
+      <option value="vendido">Vendido</option>
+    </select>
+    <label class="modal-label">Comprador / Nota</label>
+    <input class="modal-input" id="m-buyer" type="text" placeholder="Nombre del comprador..."/>
+    <div class="modal-actions">
+      <button class="btn-cancel" onclick="closeModal()">Cancelar</button>
+      <button class="btn-save" onclick="saveUnit()">Guardar</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const SUPABASE_URL = 'https://hosuqouudyeegypmxbax.supabase.co';
+const SUPABASE_KEY = 'sb_publishable_XC6FrWmz4eZw5arM90MS3Q_i2RetGYs';
+const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+const FLOORS = Array.from({length:23},(_,i)=>i+1);
+const TOWERS = {
+  jade: { label:'Torre Jade', size:'330 m²', view:'Vista Fuentes de Las Lomas', accent:'accent-jade' },
+  onix: { label:'Torre Onix', size:'265 m²', view:'Vista Manigua Casa Club',    accent:'accent-onix' }
+};
+
+function unitsForFloor(f){ return f===1?['01']:['01','02']; }
+function deptCode(f,u){ return String(f).padStart(2,'0')+String(u).padStart(2,'0'); }
+function rowId(t,f,u){ return `${t}_${String(f).padStart(2,'0')}_${u}`; }
+
+let inventory = {};
+let currentEdit = null;
+let activeFilter = 'all';
+let activeView = 'both';
+let searchQ = '';
+
+function setSyncing(on, label){
+  const dot=document.getElementById('sync-dot'), lbl=document.getElementById('sync-label');
+  dot.className='sync-dot'+(on?' syncing':'');
+  lbl.textContent=label||(on?'Sincronizando':'Listo');
+}
+
+async function loadAll(){
+  setSyncing(true,'Cargando');
+  const {data,error}=await sb.from('inventario').select('*');
+  if(!error && data){
+    data.forEach(r=>{ inventory[r.id]={status:r.status||'libre',comprador:r.comprador||''}; });
+  }
+  setSyncing(false,'Listo');
+  render(); updateStats();
+  document.getElementById('loader').classList.add('hide');
+}
+
+async function saveUnit(){
+  if(!currentEdit) return;
+  const {tower,floor,unit}=currentEdit;
+  const status=document.getElementById('m-status').value;
+  const comprador=document.getElementById('m-buyer').value.trim();
+  const id=rowId(tower,floor,unit);
+  inventory[id]={status,comprador};
+  setSyncing(true,'Guardando');
+  const {error}=await sb.from('inventario').upsert({
+    id, torre:tower, piso:floor, unidad:unit, status, comprador, updated_at:new Date().toISOString()
+  },{onConflict:'id'});
+  setSyncing(false, error?'Error':'Guardado ✓');
+  closeModal(); render(); updateStats();
+}
+
+function getStatus(t,f,u){ return (inventory[rowId(t,f,u)]||{}).status||'libre'; }
+function getBuyer(t,f,u){  return (inventory[rowId(t,f,u)]||{}).comprador||''; }
+
+function openModal(tower,floor,unit){
+  currentEdit={tower,floor,unit};
+  const cfg=TOWERS[tower];
+  const data=inventory[rowId(tower,floor,unit)]||{};
+  document.getElementById('m-tower').textContent=cfg.label;
+  document.getElementById('m-code').textContent=deptCode(floor,unit);
+  document.getElementById('m-size').textContent=`${cfg.size} · ${cfg.view} · Piso ${floor}`;
+  document.getElementById('m-status').value=data.status||'libre';
+  document.getElementById('m-buyer').value=data.comprador||'';
+  document.getElementById('modal').classList.add('open');
+}
+function closeModal(){ document.getElementById('modal').classList.remove('open'); currentEdit=null; }
+
+function matchFilter(t,f,u){ return activeFilter==='all'||getStatus(t,f,u)===activeFilter; }
+function matchSearch(t,f,u){
+  if(!searchQ) return true;
+  const q=searchQ.toLowerCase();
+  return deptCode(f,u).includes(q)||getBuyer(t,f,u).toLowerCase().includes(q)||t.includes(q);
+}
+
+function renderTower(tower){
+  const cfg=TOWERS[tower];
+  const floorsDesc=[...FLOORS].reverse();
+  let units_html='';
+  let any=false;
+
+  for(const f of floorsDesc){
+    const units=unitsForFloor(f);
+    const vis=units.filter(u=>matchFilter(tower,f,u)&&matchSearch(tower,f,u));
+    if(!vis.length) continue;
+    any=true;
+    const is2=units.length===2;
+    units_html+=`<div class="floor-row ${is2?'floor-row-2':'floor-row-1'}">`;
+    for(const u of units){
+      const s=getStatus(tower,f,u);
+      const b=getBuyer(tower,f,u);
+      const show=matchFilter(tower,f,u)&&matchSearch(tower,f,u);
+      units_html+=`<div class="unit-cell" style="${!show?'opacity:.25;pointer-events:none':''}" onclick="openModal('${tower}',${f},'${u}')">
+        <div class="unit-num">${deptCode(f,u)}</div>
+        <div class="unit-info">${cfg.size} · P${f}</div>
+        ${b?`<div class="unit-buyer">${b}</div>`:''}
+        <div><span class="status-tag tag-${s}">${s}</span></div>
+      </div>`;
+    }
+    units_html+=`</div>`;
+  }
+  if(!any) units_html=`<div class="no-results">Sin resultados</div>`;
+
+  const colHead=`<div class="col-head col-head-2">
+    <div class="col-h">Depto 01</div>
+    <div class="col-h">Depto 02</div>
+  </div>`;
+
+  return `<div class="tower-col">
+    <div class="tower-head">
+      <span class="tower-accent ${cfg.accent}"></span>
+      <span class="tower-name">${cfg.label.toUpperCase()}</span>
+      <span class="tower-meta">45 unidades</span>
+      <span class="tower-size-badge">${cfg.size}</span>
+    </div>
+    ${colHead}
+    <div class="units-scroll">${units_html}</div>
+  </div>`;
+}
+
+function render(){
+  const wrap=document.getElementById('towers-wrap');
+  if(activeView==='both'){
+    wrap.className='towers-wrap';
+    wrap.innerHTML=renderTower('jade')+renderTower('onix');
+  } else {
+    wrap.className='towers-wrap single';
+    wrap.innerHTML=renderTower(activeView);
+  }
+}
+
+function updateStats(){
+  let l=0,a=0,v=0;
+  for(const t of Object.keys(TOWERS))
+    for(const f of FLOORS)
+      for(const u of unitsForFloor(f)){
+        const s=getStatus(t,f,u);
+        if(s==='libre')l++; else if(s==='apartado')a++; else v++;
+      }
+  document.getElementById('cnt-libre').textContent=l;
+  document.getElementById('cnt-apartado').textContent=a;
+  document.getElementById('cnt-vendido').textContent=v;
+}
+
+// Realtime
+sb.channel('inventario-changes')
+  .on('postgres_changes',{event:'*',schema:'public',table:'inventario'},payload=>{
+    const r=payload.new||payload.old;
+    if(r && r.id){
+      if(payload.eventType==='DELETE') delete inventory[r.id];
+      else inventory[r.id]={status:r.status||'libre',comprador:r.comprador||''};
+      render(); updateStats();
+    }
+  }).subscribe();
+
+document.querySelectorAll('.fbtn').forEach(b=>{
+  b.addEventListener('click',()=>{
+    document.querySelectorAll('.fbtn').forEach(x=>x.classList.remove('active'));
+    b.classList.add('active'); activeFilter=b.dataset.f; render();
+  });
+});
+document.getElementById('search').addEventListener('input',e=>{ searchQ=e.target.value; render(); });
+document.getElementById('modal').addEventListener('click',e=>{ if(e.target===document.getElementById('modal'))closeModal(); });
+['btn-ambas','btn-jade','btn-onix'].forEach(id=>{
+  document.getElementById(id).addEventListener('click',()=>{
+    document.querySelectorAll('.vbtn').forEach(b=>b.classList.remove('active'));
+    document.getElementById(id).classList.add('active');
+    activeView=id==='btn-ambas'?'both':id==='btn-jade'?'jade':'onix';
+    render();
+  });
+});
+
+loadAll();
+</script>
+</body>
+</html>
